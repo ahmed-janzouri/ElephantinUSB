@@ -163,7 +163,12 @@ $btnInstall.Add_Click({
         # Clean temp
         if (Test-Path $tempDir) { Remove-Item -Recurse -Force $tempDir }
 
-        voices:
+        # Keep the selected model aligned with the Modelfile used by start.bat.
+        $modelFilePath = Join-Path $usbRoot "Modelfile"
+        $modelFile = Get-Content -Path $modelFilePath -Raw
+        $modelFile = [regex]::Replace($modelFile, '(?m)^FROM .+$', "FROM ./models/$modelName")
+        Set-Content -Path $modelFilePath -Value $modelFile -Encoding UTF8
+
         $progressBar.Value = 100
         $labelStatus.Text = "Setup Complete! You can now launch start.bat."
         $btnInstall.Text = "Installation Complete"

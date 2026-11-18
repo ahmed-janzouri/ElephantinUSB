@@ -4,8 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ElephantinUSB - Secure Offline AI Companion</title>
-  <!-- Marked.js for clean Markdown rendering -->
-  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <style>
     :root {
       --bg-main: #090d16;
@@ -70,6 +68,8 @@
     .message-bubble code { font-family: monospace; font-size: 0.9em; color: #38bdf8; }
     .message-bubble p { margin-bottom: 0.5rem; }
     .message-bubble p:last-child { margin-bottom: 0; }
+    .message-bubble ul, .message-bubble ol { margin: 0.5rem 0 0.5rem 1.25rem; }
+    .message-bubble li { margin: 0.25rem 0; }
 
     /* Input Footer */
     footer { padding: 1.5rem 2rem; background-color: var(--bg-main); border-top: 1px solid var(--border-color); display: flex; justify-content: center; }
@@ -164,6 +164,42 @@
 
     let currentAbortController = null;
 
+    // Keep rendering local so the UI remains usable without an internet connection.
+    function renderMarkdown(text) {
+      const escaped = text.replace(/[&<>"']/g, character => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      }[character]));
+
+      const codeBlocks = [];
+      let html = escaped.replace(/```([\w+-]*)\n?([\s\S]*?)```/g, (_, language, code) => {
+        const label = language ? `<small>${language}</small>` : "";
+        codeBlocks.push(`<pre>${label}<code>${code.trimEnd()}</code></pre>`);
+        return `@@CODE_BLOCK_${codeBlocks.length - 1}@@`;
+      });
+
+      html = html
+        .replace(/^### (.+)$/gm, "<h4>$1</h4>")
+        .replace(/^## (.+)$/gm, "<h3>$1</h3>")
+        .replace(/^# (.+)$/gm, "<h2>$1</h2>")
+        .replace(/^\s*[-*] (.+)$/gm, "<li>$1</li>")
+        .replace(/(<li>.*<\/li>)(?:\n|$)/g, "<ul>$1</ul>")
+        .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+        .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+        .replace(/\*([^*\n]+)\*/g, "<em>$1</em>")
+        .replace(/\n{2,}/g, "</p><p>")
+        .replace(/\n/g, "<br>");
+
+      html = `<p>${html}</p>`
+        .replace(/<p>(@@CODE_BLOCK_\d+@@)<\/p>/g, "$1")
+        .replace(/<p>(<h[234]>[\s\S]*?<\/h[234]>)<\/p>/g, "$1");
+
+      return html.replace(/@@CODE_BLOCK_(\d+)@@/g, (_, index) => codeBlocks[index]);
+    }
+
     // Health check loop
     async function checkHealth() {
       try {
@@ -201,7 +237,7 @@
       bubble.className = "message-bubble";
       
       if (role === "ai") {
-        bubble.innerHTML = marked.parse(text);
+        bubble.innerHTML = renderMarkdown(text);
       } else {
         bubble.textContent = text;
       }
@@ -324,7 +360,7 @@
               const parsed = JSON.parse(line);
               if (parsed.message && parsed.message.content) {
                 fullResponseText += parsed.message.content;
-                aiBubble.innerHTML = marked.parse(fullResponseText);
+                aiBubble.innerHTML = renderMarkdown(fullResponseText);
                 chatContainer.scrollTop = chatContainer.scrollHeight;
               }
             } catch (err) {}
